@@ -27,6 +27,11 @@ PINACT_VERSION ?= latest
 # Space-separated directories gosec skips, for example internal/gen.
 GOSEC_EXCLUDE_DIRS ?=
 
+# True only for a target with its own rule. make marks a name that is merely listed as a
+# prerequisite "Not a target", and reading the database runs no recipe. Use inside a recipe: $(call defines,$$t)
+_HASH := \#
+defines = $(_SUBMAKE) --no-print-directory -qp __central_inert__ 2>/dev/null | awk -v t="$(1):" 'prev != "$(_HASH) Not a target:" && index($$0, t) == 1 { f = 1 } { prev = $$0 } END { exit !f }'
+
 # Fails with a hint when a tool is not on PATH: $(call need,gosec,go-tools-install)
 need = @command -v $(1) >/dev/null 2>&1 || { echo "Error: $(1) is not installed. Run 'make $(2)'."; exit 1; }
 need-go = @command -v go >/dev/null 2>&1 || { echo "Error: go is not installed."; exit 1; }
@@ -101,7 +106,7 @@ _release:
 	fi; \
 	if [ -n "$(RELEASE_DOCKER)" ]; then \
 		for t in docker-build docker-push $(if $(DOCKER_EXTRA_TAG),docker-tag); do \
-			$(_SUBMAKE) --no-print-directory -qp __central_inert__ 2>/dev/null | grep -qE "^$$t:" || \
+			$(call defines,$$t) || \
 				{ echo "Error: docker-release needs a $$t target in this Makefile"; exit 1; }; \
 		done; \
 	fi; \
@@ -166,7 +171,7 @@ release-demo: ## Promote a release tag to $(DEMO_TAG) (TAG=vX.Y.Z, default newes
 _promote:
 	@set -e; \
 	for t in docker-pull docker-tag docker-push; do \
-		$(_SUBMAKE) --no-print-directory -qp __central_inert__ 2>/dev/null | grep -qE "^$$t:" || \
+		$(call defines,$$t) || \
 			{ echo "Error: promotion needs a $$t target in this Makefile"; exit 1; }; \
 	done; \
 	if [ -n "$(TAG)" ]; then \
