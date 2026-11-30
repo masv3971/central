@@ -34,6 +34,8 @@ no-env = @[ -n "$(ENVS)" ] || { echo "Error: no supported environment found. Set
 
 # make -n runs any recipe that contains a literal $(MAKE); this keeps _release a dry run.
 _SUBMAKE := $(MAKE)
+# The docker preflights read make's database with -qp, so no recipe runs. make -n would still
+# run recipes that start with + or contain $(MAKE).
 
 .PHONY: release docker-release _release release-prod release-demo _promote get_release-tag gh-install gh-auth central-sync-install \
 	formatting lint security vulncheck update tools-install \
@@ -99,7 +101,7 @@ _release:
 	fi; \
 	if [ -n "$(RELEASE_DOCKER)" ]; then \
 		for t in docker-build docker-push $(if $(DOCKER_EXTRA_TAG),docker-tag); do \
-			$(_SUBMAKE) --no-print-directory -n $$t VERSION=v0.0.0 NEWTAG=$(DOCKER_EXTRA_TAG) _RELEASE_MODE=1 >/dev/null 2>&1 || \
+			$(_SUBMAKE) --no-print-directory -qp __central_inert__ 2>/dev/null | grep -qE "^$$t:" || \
 				{ echo "Error: docker-release needs a $$t target in this Makefile"; exit 1; }; \
 		done; \
 	fi; \
@@ -164,7 +166,7 @@ release-demo: ## Promote a release tag to $(DEMO_TAG) (TAG=vX.Y.Z, default newes
 _promote:
 	@set -e; \
 	for t in docker-pull docker-tag docker-push; do \
-		$(_SUBMAKE) --no-print-directory -n $$t VERSION=v0.0.0 NEWTAG=$(PROMOTE_TO) _RELEASE_MODE=1 >/dev/null 2>&1 || \
+		$(_SUBMAKE) --no-print-directory -qp __central_inert__ 2>/dev/null | grep -qE "^$$t:" || \
 			{ echo "Error: promotion needs a $$t target in this Makefile"; exit 1; }; \
 	done; \
 	if [ -n "$(TAG)" ]; then \
@@ -212,9 +214,12 @@ tools-install:
 	for e in $(ENVS); do $(_SUBMAKE) --no-print-directory $$e-tools-install; done; \
 	$(if $(wildcard .github/workflows),$(_SUBMAKE) --no-print-directory pinact-install)
 
-# Names kept from the Go-only version.
-gosec: go-security
-staticcheck: go-lint
+# Names kept from the Go-only version. Explicit recipes, so a project's own gosec or staticcheck
+# is replaced (with make's overriding-recipe warning) instead of running after the shared one.
+gosec:
+	@$(_SUBMAKE) --no-print-directory go-security
+staticcheck:
+	@$(_SUBMAKE) --no-print-directory go-lint
 
 # Listed first in update, so a missing pinact stops it before any dependency changes.
 _pinact-check:
