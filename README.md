@@ -135,7 +135,7 @@ Set these above the include line, or pass them to `make`. The shared targets exi
 | Variable | Default | Meaning |
 |---|---|---|
 | `IMAGE` | empty | Full image name without a tag, for example `docker.sunet.se/iam_vc/mellon`. Setting it turns on the four targets. |
-| `VERSION` | `local` | Tag to build, push, tag or pull. `docker-release` and the promote targets override it. A `VERSION ?=` set above the include line wins over the default. |
+| `VERSION` | `local` when `IMAGE` is set, otherwise unset | Tag to build, push, tag or pull. `docker-release` and the promote targets override it. A `VERSION ?=` set above the include line wins over the default. |
 | `DOCKERFILE` | `Dockerfile` | Passed to `docker build --file`. |
 | `DOCKER_CONTEXT` | `.` | Build context. |
 | `DOCKER_BUILD_ARGS` | empty | Extra arguments for `docker build`, for example `--build-arg X=y`. |

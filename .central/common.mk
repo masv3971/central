@@ -9,8 +9,6 @@ PROD_TAG ?= latest
 DEMO_TAG ?= demo
 # Full image name without tag. Setting it above the include line turns on the shared docker-* targets.
 IMAGE ?=
-# Tag docker-build, docker-push, docker-tag and docker-pull act on. docker-release and the promote targets override it.
-VERSION ?= local
 DOCKERFILE ?= Dockerfile
 DOCKER_CONTEXT ?= .
 # Extra arguments for docker build, for example --build-arg X=y.
@@ -206,6 +204,8 @@ _promote:
 
 # Opt-in: nothing below exists unless the repo sets IMAGE above the include line.
 ifneq ($(strip $(IMAGE)),)
+# Defaulted here, not above, so a repo without IMAGE keeps its own VERSION check.
+VERSION ?= local
 need-docker = @command -v docker >/dev/null 2>&1 || { echo "Error: docker is not installed. See https://docs.docker.com/engine/install/."; exit 1; }
 
 .PHONY: docker-build docker-push docker-tag docker-pull
