@@ -16,6 +16,8 @@ $(foreach e,$(ENVS),$(if $(filter $(e),$(SUPPORTED_ENVS)),,$(error Unsupported E
 PYTHON_DIRS ?= .
 # Installed by python-tools-install; pin with ruff==0.6.9 and so on.
 PYTHON_TOOLS ?= ruff bandit pip-audit
+# Virtualenv python-vulncheck audits when the repo has no uv.lock or requirements*.txt, for example .venv.
+PYTHON_VENV ?=
 # Go tool versions for go-tools-install; pin them (for example v2.22.0) to stop tracking latest.
 GOSEC_VERSION ?= latest
 GOVULNCHECK_VERSION ?= latest
@@ -274,9 +276,25 @@ python-security: ## Run bandit on the Python code
 	$(call need,bandit,python-tools-install)
 	bandit -q -r $(PYTHON_DIRS)
 
-python-vulncheck: ## Audit Python dependencies with pip-audit (requirements.txt if present, else the active environment)
+# pip-audit is installed by pipx, so it never sees the project's environment. Audit an explicit
+# source and fail when there is none, so a clean exit always means something was checked.
+python-vulncheck: ## Audit Python dependencies (uv.lock, requirements*.txt or PYTHON_VENV)
 	$(call need,pip-audit,python-tools-install)
-	pip-audit $(if $(wildcard requirements.txt),-r requirements.txt)
+	@set -e; \
+	if [ -f uv.lock ]; then \
+		command -v uv >/dev/null 2>&1 || { echo "Error: uv is not installed."; exit 1; }; \
+		tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
+		uv export --no-hashes --no-emit-project --format requirements-txt > "$$tmp"; \
+		echo "pip-audit --no-deps -r <uv.lock export>"; pip-audit --no-deps -r "$$tmp"; \
+	elif ls requirements*.txt >/dev/null 2>&1; then \
+		for f in requirements*.txt; do echo "pip-audit -r $$f"; pip-audit -r "$$f" || exit 1; done; \
+	elif [ -n "$(PYTHON_VENV)" ]; then \
+		p=$$(ls -d $(PYTHON_VENV)/lib/python*/site-packages 2>/dev/null | head -n1); \
+		[ -n "$$p" ] || { echo "Error: no site-packages under $(PYTHON_VENV)"; exit 1; }; \
+		echo "pip-audit --path $$p"; pip-audit --path "$$p"; \
+	else \
+		echo "Error: nothing to audit: no uv.lock, no requirements*.txt and PYTHON_VENV is not set."; exit 1; \
+	fi
 
 # Uses uv when the repo has a uv.lock, otherwise pip-compile for pinned requirements files.
 python-update: ## Update Python dependencies

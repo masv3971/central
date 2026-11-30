@@ -163,8 +163,9 @@ Only `go` and `python` are supported. Any other entry is an error, and so is run
 | `GOSEC_EXCLUDE_DIRS` | empty | directories `gosec` skips, space-separated |
 | `PYTHON_DIRS` | `.` | directories `ruff` and `bandit` check |
 | `PYTHON_TOOLS` | `ruff bandit pip-audit` | what `python-tools-install` installs with `pipx` |
+| `PYTHON_VENV` | empty | virtualenv `pip-audit` checks when there is no `uv.lock` or `requirements*.txt`, for example `.venv` |
 | `GOSEC_VERSION`, `GOVULNCHECK_VERSION`, `STATICCHECK_VERSION`, `GOFUMPT_VERSION`, `PINACT_VERSION` | `latest` | pin a Go tool |
 
-A missing tool fails with the command that installs it. `update` also runs `pinact run --update` when `.github/workflows` exists, and it checks that `pinact` is installed first, so a missing tool changes nothing. Go repos run `go mod vendor` only when `vendor/` exists. Python repos use `uv lock --upgrade` when there is a `uv.lock`, otherwise `pip-compile --upgrade` on each `requirements*.in`, and stop with a message if they have neither. `pip-audit` reads `requirements.txt` when there is one, and otherwise audits the active environment. Defining one of these targets in your own `Makefile` overrides the shared one with a warning.
+A missing tool fails with the command that installs it. `update` also runs `pinact run --update` when `.github/workflows` exists, and it checks that `pinact` is installed first, so a missing tool changes nothing. Go repos run `go mod vendor` only when `vendor/` exists. Python repos use `uv lock --upgrade` when there is a `uv.lock`, otherwise `pip-compile --upgrade` on each `requirements*.in`, and stop with a message if they have neither. `pip-audit` runs in its own pipx environment, so it audits an explicit source: an export of `uv.lock`, else each `requirements*.txt`, else the virtualenv in `PYTHON_VENV`. With none of these it fails instead of reporting a clean audit. Defining one of these targets in your own `Makefile` overrides the shared one with a warning.
 
 Build locally with `scripts/build-bundle.sh <version>` (output in `dist/`).
