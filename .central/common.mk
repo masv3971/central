@@ -12,10 +12,10 @@ DEMO_TAG ?= demo
 SUPPORTED_ENVS := go python
 ENVS ?= $(strip $(if $(wildcard go.mod),go) $(if $(or $(wildcard pyproject.toml),$(wildcard requirements*.txt),$(wildcard requirements*.in),$(wildcard setup.py),$(wildcard Pipfile)),python))
 $(foreach e,$(ENVS),$(if $(filter $(e),$(SUPPORTED_ENVS)),,$(error Unsupported ENVS entry '$(e)'; supported: $(SUPPORTED_ENVS))))
-# Directories ruff and bandit check.
+# Directories ruff, bandit and pytest check.
 PYTHON_DIRS ?= .
 # Installed by python-tools-install; pin with ruff==0.6.9 and so on.
-PYTHON_TOOLS ?= ruff bandit pip-audit
+PYTHON_TOOLS ?= ruff bandit pip-audit pytest
 # Virtualenv python-vulncheck audits when the repo has no uv.lock or requirements*.txt, for example .venv.
 PYTHON_VENV ?=
 # Go tool versions for go-tools-install; pin them (for example v2.22.0) to stop tracking latest.
@@ -26,6 +26,10 @@ GOFUMPT_VERSION ?= latest
 PINACT_VERSION ?= latest
 # Space-separated directories gosec skips, for example internal/gen.
 GOSEC_EXCLUDE_DIRS ?=
+# Extra flags for go test, for example -v -cover.
+GO_TEST_FLAGS ?=
+# Shared targets this repo does not want. Only test honors it: CENTRAL_SKIP = test, above the include line.
+CENTRAL_SKIP ?=
 
 # True only for a target with its own rule. make marks a name that is merely listed as a
 # prerequisite "Not a target", and reading the database runs no recipe. Use inside a recipe: $(call defines,$$t)
@@ -43,9 +47,9 @@ _SUBMAKE := $(MAKE)
 # run recipes that start with + or contain $(MAKE).
 
 .PHONY: release docker-release _release release-prod release-demo _promote get_release-tag gh-install gh-auth central-sync-install \
-	formatting lint security vulncheck update tools-install \
-	gosec staticcheck go-formatting go-lint go-security go-vulncheck go-update go-tools-install \
-	python-formatting python-lint python-security python-vulncheck python-update python-tools-install \
+	formatting lint security vulncheck test update tools-install \
+	gosec staticcheck go-formatting go-lint go-security go-vulncheck go-test go-update go-tools-install \
+	python-formatting python-lint python-security python-vulncheck python-test python-update python-tools-install \
 	_pinact-check update-actions pinact-install
 
 # Installs the latest central-sync.sh release asset into $(CENTRAL_SYNC_BIN), with sudo if needed.
@@ -204,6 +208,12 @@ lint: $(addsuffix -lint,$(ENVS))
 security: $(addsuffix -security,$(ENVS))
 vulncheck: $(addsuffix -vulncheck,$(ENVS))
 
+# Not defined at all when skipped, so the repo's own test target runs without an overriding-recipe warning.
+ifeq ($(filter test,$(CENTRAL_SKIP)),)
+test: ; $(no-env)
+test: $(addsuffix -test,$(ENVS))
+endif
+
 # update and tools-install are ordered recipes, not prerequisites, so make -j cannot reorder them.
 # pinact is checked first, so a missing tool changes nothing.
 update:
@@ -259,6 +269,10 @@ go-formatting: ## Format Go code with gofumpt
 	$(call need,gofumpt,go-tools-install)
 	gofumpt -l -w .
 
+go-test: ## Run go test (GO_TEST_FLAGS adds flags)
+	$(call need-go)
+	go test $(GO_TEST_FLAGS) ./...
+
 go-update: ## Update Go modules
 	$(call need-go)
 	GOFLAGS="" go get -u ./...
@@ -285,6 +299,10 @@ python-lint: ## Lint Python code with ruff
 python-security: ## Run bandit on the Python code
 	$(call need,bandit,python-tools-install)
 	bandit -q -r $(PYTHON_DIRS)
+
+python-test: ## Run pytest
+	$(call need,pytest,python-tools-install)
+	pytest $(PYTHON_DIRS)
 
 # pip-audit is installed by pipx, so it never sees the project's environment. Audit an explicit
 # source and fail when there is none, so a clean exit always means something was checked.
