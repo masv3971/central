@@ -152,11 +152,12 @@ _release:
 
 # Promote a released image to :$(PROD_TAG) without rebuilding. TAG=vX.Y.Z picks the version, default newest.
 # The project defines docker-pull, docker-tag and docker-push; each gets _RELEASE_MODE=1.
-release-prod: PROMOTE_TO = $(PROD_TAG)
-release-prod: _promote ## Promote a release tag to $(PROD_TAG) (TAG=vX.Y.Z, default newest)
+# Each target runs _promote in its own sub-make; a shared prerequisite runs once per invocation.
+release-prod: ## Promote a release tag to $(PROD_TAG) (TAG=vX.Y.Z, default newest)
+	@$(_SUBMAKE) --no-print-directory _promote PROMOTE_TO=$(PROD_TAG)
 
-release-demo: PROMOTE_TO = $(DEMO_TAG)
-release-demo: _promote ## Promote a release tag to $(DEMO_TAG) (TAG=vX.Y.Z, default newest)
+release-demo: ## Promote a release tag to $(DEMO_TAG) (TAG=vX.Y.Z, default newest)
+	@$(_SUBMAKE) --no-print-directory _promote PROMOTE_TO=$(DEMO_TAG)
 
 _promote:
 	@set -e; \
@@ -188,15 +189,26 @@ formatting: ; $(no-env)
 lint: ; $(no-env)
 security: ; $(no-env)
 vulncheck: ; $(no-env)
-update: ; $(no-env)
-tools-install: ; $(no-env)
 
 formatting: $(addsuffix -formatting,$(ENVS))
 lint: $(addsuffix -lint,$(ENVS))
 security: $(addsuffix -security,$(ENVS))
 vulncheck: $(addsuffix -vulncheck,$(ENVS))
-update: $(if $(ENVS),_pinact-check) $(addsuffix -update,$(ENVS)) $(if $(ENVS),update-actions)
-tools-install: $(addsuffix -tools-install,$(ENVS)) $(if $(and $(ENVS),$(wildcard .github/workflows)),pinact-install)
+
+# update and tools-install are ordered recipes, not prerequisites, so make -j cannot reorder them.
+# pinact is checked first, so a missing tool changes nothing.
+update:
+	$(no-env)
+	@set -e; \
+	$(_SUBMAKE) --no-print-directory _pinact-check; \
+	for e in $(ENVS); do $(_SUBMAKE) --no-print-directory $$e-update; done; \
+	$(_SUBMAKE) --no-print-directory update-actions
+
+tools-install:
+	$(no-env)
+	@set -e; \
+	for e in $(ENVS); do $(_SUBMAKE) --no-print-directory $$e-tools-install; done; \
+	$(if $(wildcard .github/workflows),$(_SUBMAKE) --no-print-directory pinact-install)
 
 # Names kept from the Go-only version.
 gosec: go-security
@@ -273,7 +285,7 @@ python-update: ## Update Python dependencies
 		echo "uv lock --upgrade"; uv lock --upgrade; \
 	elif ls requirements*.in >/dev/null 2>&1; then \
 		command -v pip-compile >/dev/null 2>&1 || { echo "Error: pip-compile is not installed. pip install pip-tools."; exit 1; }; \
-		for f in requirements*.in; do echo "pip-compile --upgrade $$f"; pip-compile --upgrade "$$f"; done; \
+		for f in requirements*.in; do echo "pip-compile --upgrade $$f"; pip-compile --upgrade "$$f" || exit 1; done; \
 	else \
 		echo "Error: nothing to update: no uv.lock and no requirements*.in. Update your dependencies by hand."; exit 1; \
 	fi
