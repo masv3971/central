@@ -69,20 +69,12 @@ make release        # v0.0.1 in a repo with no tags yet
 
 This writes a section to `CHANGELOG.md`, commits it, tags `v0.0.1` and pushes both. The next run gives `v0.0.2`. Use `make release BUMP=minor` or `BUMP=major` for bigger steps.
 
-**6. Does the repo build a Docker image?** Then use `make docker-release` instead. It does the same and also builds and pushes your image. Add three targets to your `Makefile`, above the include line, with your own image name:
+**6. Does the repo build a Docker image?** Then use `make docker-release` instead. It does the same and also builds and pushes your image. Set `IMAGE` in your `Makefile`, above the include line, to the full image name without a tag:
 
 ```make
-IMAGE   ?= registry.example.com/team/app
-VERSION ?= local
+IMAGE = registry.example.com/team/app
 
-docker-build:
-	docker build -t $(IMAGE):$(VERSION) .
-
-docker-push:
-	docker push $(IMAGE):$(VERSION)
-
-docker-tag:
-	docker tag $(IMAGE):$(VERSION) $(IMAGE):$(NEWTAG)
+include .central/common.mk
 ```
 
 ```bash
@@ -91,6 +83,8 @@ make docker-release
 ```
 
 The image gets the new version tag and `:dev`. Use `DOCKER_EXTRA_TAG=` to skip `:dev`.
+
+Setting `IMAGE` turns on the shared `docker-build`, `docker-push`, `docker-tag` and `docker-pull` targets. If your `Makefile` already defines any of them, delete them: a shared target replaces a project target of the same name, with an overriding-recipe warning. A repo with several images or a custom build leaves `IMAGE` unset and writes its own four targets, with no warning.
 
 **Later: update.** Refresh the installed script, then sync again to pick up new skills and fixes.
 
@@ -122,7 +116,7 @@ make docker-release                  # release, plus build and push images
 make docker-release BUMP=minor DOCKER_EXTRA_TAG=   # no extra tag
 ```
 
-`docker-release` does the same as `release`, and also calls the project's own `docker-build`, `docker-push` and `docker-tag` targets. Define them in the project's `Makefile`; each is called with `VERSION=<tag>` and `_RELEASE_MODE=1`, and `docker-tag` also gets `NEWTAG=`. Images are built before the git tag is created and pushed after it. The new tag is then also pushed as `:dev` (`DOCKER_EXTRA_TAG`, empty to skip). If the image push fails after the tag is out, the error names the command to finish it.
+`docker-release` does the same as `release`, and also calls `docker-build`, `docker-push` and `docker-tag`. These are the shared targets when `IMAGE` is set, otherwise the project's own; each is called with `VERSION=<tag>` and `_RELEASE_MODE=1`, and `docker-tag` also gets `NEWTAG=`. Images are built before the git tag is created and pushed after it. The new tag is then also pushed as `:dev` (`DOCKER_EXTRA_TAG`, empty to skip). If the image push fails after the tag is out, the error names the command to finish it.
 
 ### Promote an image
 
@@ -132,7 +126,26 @@ make release-demo TAG=v1.2.3       # a specific version -> :demo
 make release-prod PROD_TAG=stable  # different target tag (also DEMO_TAG)
 ```
 
-Nothing is rebuilt. The project defines `docker-pull`, `docker-tag` and `docker-push`; `docker-tag` and `docker-push` are the same ones `docker-release` uses. They run as `docker-pull VERSION=<tag>`, `docker-tag VERSION=<tag> NEWTAG=<target>` and `docker-push VERSION=<target>`, each with `_RELEASE_MODE=1`. `TAG` must match `vX.Y.Z`; `refs/tags/` is stripped. A missing target stops it before anything runs.
+Nothing is rebuilt. It uses `docker-pull`, `docker-tag` and `docker-push`: the shared targets when `IMAGE` is set, otherwise the project's own. `docker-tag` and `docker-push` are the same ones `docker-release` uses. They run as `docker-pull VERSION=<tag>`, `docker-tag VERSION=<tag> NEWTAG=<target>` and `docker-push VERSION=<target>`, each with `_RELEASE_MODE=1`. `TAG` must match `vX.Y.Z`; `refs/tags/` is stripped. A missing target stops it before anything runs.
+
+### Docker variables
+
+Set these above the include line, or pass them to `make`. The shared targets exist only when `IMAGE` is set.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `IMAGE` | empty | Full image name without a tag, for example `docker.sunet.se/iam_vc/mellon`. Setting it turns on the four targets. |
+| `VERSION` | `local` | Tag to build, push, tag or pull. `docker-release` and the promote targets override it. A `VERSION ?=` set above the include line wins over the default. |
+| `DOCKERFILE` | `Dockerfile` | Passed to `docker build --file`. |
+| `DOCKER_CONTEXT` | `.` | Build context. |
+| `DOCKER_BUILD_ARGS` | empty | Extra arguments for `docker build`, for example `--build-arg X=y`. |
+
+`docker-tag` needs `NEWTAG=`. `docker-push` refuses `VERSION=latest` unless `FORCE=true` is set; `release-prod` is not affected. To build and push a test image by hand:
+
+```bash
+make docker-build VERSION=my-test
+make docker-push VERSION=my-test
+```
 
 ### Go and Python tooling
 
