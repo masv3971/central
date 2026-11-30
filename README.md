@@ -4,12 +4,14 @@ Central repository for SUNET agent skills. Skills live in [.github/skills](.gith
 
 ## Install into a repo
 
-The script is attached to every release, so fetch it once and run it:
+The script is attached to every release. Install it once into `/usr/local/bin`, then run it from any repo:
 
 ```bash
-gh release download --repo masv3971/central --pattern central-sync.sh && chmod +x central-sync.sh
-./central-sync.sh                                         # latest release, all skills
-./central-sync.sh -v v1.2.0 sunet-prreview                # pinned version, selected skills
+gh release download --repo masv3971/central --pattern central-sync.sh --dir /tmp
+sudo install -m 755 /tmp/central-sync.sh /usr/local/bin/central-sync.sh
+
+central-sync.sh                                         # latest release, all skills
+central-sync.sh -v v1.2.0 sunet-prreview                # pinned version, selected skills
 ```
 
 Skills are copied to `.github/skills/` (override with `-d`). The installed version is recorded in `.github/skills/.skills-version`. Synced skills are overwritten on every run, so change them here, not in the consuming repo.
@@ -17,6 +19,85 @@ Skills are copied to `.github/skills/` (override with `-d`). The installed versi
 Each run also copies [.central](.central) into the repo's `.central/` and appends `-include .central/common.mk` to the repo's `Makefile` if it is missing. Edit the shared files here, not in the consuming repo. Skills stay in `.github/skills/` so agents find them. The include sits at the end of the `Makefile`, so redefining a shared target locally makes the shared recipe win with an "overriding recipe" warning. Use different target names.
 
 Requires `gh` or `curl`. Set `SKILLS_REPO=owner/repo` to use a fork.
+
+## Getting started
+
+You have a repo and want the shared skills and `make release` in it.
+
+**Before you start**
+- The repo is a git repo with a GitHub `origin`, and you are on `main`.
+- `gh` is installed and logged in (`gh auth login`), or you have `curl`.
+
+**1. Install the sync script** once per machine.
+
+```bash
+gh release download --repo masv3971/central --pattern central-sync.sh --dir /tmp
+sudo install -m 755 /tmp/central-sync.sh /usr/local/bin/central-sync.sh
+```
+
+**2. Run it** from the root of your repo.
+
+```bash
+central-sync.sh
+```
+
+**3. Look at what it added.**
+- `.github/skills/`: the skills your agent reads.
+- `.central/`: shared make targets and the changelog script.
+- `Makefile`: one new last line (a new file if you had none). It loads the shared targets:
+
+```make
+-include .central/common.mk
+```
+
+Don't edit `.central/` or `.github/skills/` in your repo. The next sync overwrites them.
+
+**4. Commit and push it.**
+
+```bash
+git add .github/skills .central Makefile
+git commit -m "chore: add central skills and make targets"
+git push
+```
+
+**5. Make your first release.** You must be on `main` with a clean tree.
+
+```bash
+make -n release     # only prints what would run
+make release        # v0.0.1 in a repo with no tags yet
+```
+
+This writes a section to `CHANGELOG.md`, commits it, tags `v0.0.1` and pushes both. The next run gives `v0.0.2`. Use `make release BUMP=minor` or `BUMP=major` for bigger steps.
+
+**6. Does the repo build a Docker image?** Then use `make docker-release` instead. It does the same and also builds and pushes your image. Add three targets to your `Makefile`, above the include line, with your own image name:
+
+```make
+IMAGE   ?= registry.example.com/team/app
+VERSION ?= local
+
+docker-build:
+	docker build -t $(IMAGE):$(VERSION) .
+
+docker-push:
+	docker push $(IMAGE):$(VERSION)
+
+docker-tag:
+	docker tag $(IMAGE):$(VERSION) $(IMAGE):$(NEWTAG)
+```
+
+```bash
+make -n docker-release     # check first
+make docker-release
+```
+
+The image gets the new version tag and `:dev`. Use `DOCKER_EXTRA_TAG=` to skip `:dev`.
+
+**Later: update.** Refresh the installed script, then sync again to pick up new skills and fixes.
+
+```bash
+make central-sync-install && central-sync.sh
+git add .github/skills .central && git commit -m "chore: update central"
+```
 
 ## Add or change a skill
 
@@ -42,5 +123,49 @@ make docker-release BUMP=minor DOCKER_EXTRA_TAG=   # no extra tag
 ```
 
 `docker-release` does the same as `release`, and also calls the project's own `docker-build`, `docker-push` and `docker-tag` targets. Define them in the project's `Makefile`; each is called with `VERSION=<tag>` and `_RELEASE_MODE=1`, and `docker-tag` also gets `NEWTAG=`. Images are built before the git tag is created and pushed after it. The new tag is then also pushed as `:dev` (`DOCKER_EXTRA_TAG`, empty to skip). If the image push fails after the tag is out, the error names the command to finish it.
+
+### Promote an image
+
+```bash
+make release-prod                  # newest vX.Y.Z -> :latest
+make release-demo TAG=v1.2.3       # a specific version -> :demo
+make release-prod PROD_TAG=stable  # different target tag (also DEMO_TAG)
+```
+
+Nothing is rebuilt. The project defines `docker-pull`, `docker-tag` and `docker-push`; `docker-tag` and `docker-push` are the same ones `docker-release` uses. They run as `docker-pull VERSION=<tag>`, `docker-tag VERSION=<tag> NEWTAG=<target>` and `docker-push VERSION=<target>`, each with `_RELEASE_MODE=1`. `TAG` must match `vX.Y.Z`; `refs/tags/` is stripped. A missing target stops it before anything runs.
+
+### Go and Python tooling
+
+```bash
+make tools-install   # install the linters and scanners for your environments
+make formatting      # gofumpt / ruff format
+make lint            # staticcheck / ruff check
+make security        # gosec / bandit
+make vulncheck       # govulncheck / pip-audit
+make update          # go get -u + go mod tidy / uv lock --upgrade or pip-compile, then pinact
+```
+
+Each target runs for every environment in `ENVS`, which is detected from the repo: `go.mod` gives `go`, and `pyproject.toml`, `requirements*.txt` or `*.in`, `setup.py` or `Pipfile` give `python`. A repo with both gets both. To choose yourself, set the list in your `Makefile` above the include line, or pass it on the command line:
+
+```make
+ENVS = python
+include .central/common.mk
+```
+
+```bash
+make lint ENVS=go
+```
+
+Only `go` and `python` are supported. Any other entry is an error, and so is running a target when nothing is detected. You can also run one environment directly, for example `make python-lint` or `make go-security`. `gosec` and `staticcheck` still work and map to `go-security` and `go-lint`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GOSEC_EXCLUDE_DIRS` | empty | directories `gosec` skips, space-separated |
+| `PYTHON_DIRS` | `.` | directories `ruff` and `bandit` check |
+| `PYTHON_TOOLS` | `ruff bandit pip-audit` | what `python-tools-install` installs with `pipx` |
+| `PYTHON_VENV` | empty | virtualenv `pip-audit` checks when there is no `uv.lock` or `requirements*.txt`, for example `.venv` |
+| `GOSEC_VERSION`, `GOVULNCHECK_VERSION`, `STATICCHECK_VERSION`, `GOFUMPT_VERSION`, `PINACT_VERSION` | `latest` | pin a Go tool |
+
+A missing tool fails with the command that installs it. `update` also runs `pinact run --update` when `.github/workflows` exists, and it checks that `pinact` is installed first, so a missing tool changes nothing. Go repos run `go mod vendor` only when `vendor/` exists. Python repos use `uv lock --upgrade` when there is a `uv.lock`, otherwise `pip-compile --upgrade` on each `requirements*.in`, and stop with a message if they have neither. `pip-audit` runs in its own pipx environment, so it audits an explicit source: an export of `uv.lock`, else each `requirements*.txt`, else the virtualenv in `PYTHON_VENV`. With none of these it fails instead of reporting a clean audit. Defining one of these targets in your own `Makefile` overrides the shared one with a warning.
 
 Build locally with `scripts/build-bundle.sh <version>` (output in `dist/`).

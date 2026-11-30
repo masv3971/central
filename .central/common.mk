@@ -1,23 +1,64 @@
 BUMP         ?= patch
 FORCE        ?=
 SKILLS_REPO  ?= masv3971/central
+CENTRAL_SYNC_BIN ?= /usr/local/bin
 # Extra image tag docker-release moves to the new build (empty to skip).
 DOCKER_EXTRA_TAG ?= dev
+# Image tags release-prod and release-demo promote a released vX.Y.Z to.
+PROD_TAG ?= latest
+DEMO_TAG ?= demo
+# Environments the tooling targets cover. Detected from the repo; to choose, set
+# ENVS = go python in your Makefile above the include line, or pass ENVS= to make.
+SUPPORTED_ENVS := go python
+ENVS ?= $(strip $(if $(wildcard go.mod),go) $(if $(or $(wildcard pyproject.toml),$(wildcard requirements*.txt),$(wildcard requirements*.in),$(wildcard setup.py),$(wildcard Pipfile)),python))
+$(foreach e,$(ENVS),$(if $(filter $(e),$(SUPPORTED_ENVS)),,$(error Unsupported ENVS entry '$(e)'; supported: $(SUPPORTED_ENVS))))
+# Directories ruff and bandit check.
+PYTHON_DIRS ?= .
+# Installed by python-tools-install; pin with ruff==0.6.9 and so on.
+PYTHON_TOOLS ?= ruff bandit pip-audit
+# Virtualenv python-vulncheck audits when the repo has no uv.lock or requirements*.txt, for example .venv.
+PYTHON_VENV ?=
+# Go tool versions for go-tools-install; pin them (for example v2.22.0) to stop tracking latest.
+GOSEC_VERSION ?= latest
+GOVULNCHECK_VERSION ?= latest
+STATICCHECK_VERSION ?= latest
+GOFUMPT_VERSION ?= latest
+PINACT_VERSION ?= latest
+# Space-separated directories gosec skips, for example internal/gen.
+GOSEC_EXCLUDE_DIRS ?=
+
+# True only for a target with its own rule. make marks a name that is merely listed as a
+# prerequisite "Not a target", and reading the database runs no recipe. Use inside a recipe: $(call defines,$$t)
+_HASH := \#
+defines = $(_SUBMAKE) --no-print-directory -qp __central_inert__ 2>/dev/null | awk -v t="$(1):" 'prev != "$(_HASH) Not a target:" && index($$0, t) == 1 { f = 1 } { prev = $$0 } END { exit !f }'
+
+# Fails with a hint when a tool is not on PATH: $(call need,gosec,go-tools-install)
+need = @command -v $(1) >/dev/null 2>&1 || { echo "Error: $(1) is not installed. Run 'make $(2)'."; exit 1; }
+need-go = @command -v go >/dev/null 2>&1 || { echo "Error: go is not installed."; exit 1; }
+no-env = @[ -n "$(ENVS)" ] || { echo "Error: no supported environment found. Set ENVS = $(SUPPORTED_ENVS) above the include line."; exit 1; }
+
 # make -n runs any recipe that contains a literal $(MAKE); this keeps _release a dry run.
 _SUBMAKE := $(MAKE)
+# The docker preflights read make's database with -qp, so no recipe runs. make -n would still
+# run recipes that start with + or contain $(MAKE).
 
-.PHONY: release docker-release _release get_release-tag gh-install gh-auth central-sync-install
+.PHONY: release docker-release _release release-prod release-demo _promote get_release-tag gh-install gh-auth central-sync-install \
+	formatting lint security vulncheck update tools-install \
+	gosec staticcheck go-formatting go-lint go-security go-vulncheck go-update go-tools-install \
+	python-formatting python-lint python-security python-vulncheck python-update python-tools-install \
+	_pinact-check update-actions pinact-install
 
-# Downloads the latest central-sync.sh release asset to .central/central-sync.sh.
+# Installs the latest central-sync.sh release asset into $(CENTRAL_SYNC_BIN), with sudo if needed.
 central-sync-install:
-	@mkdir -p .central
-	@if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then \
-		gh release download --repo "$(SKILLS_REPO)" --pattern central-sync.sh --dir .central --clobber; \
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then \
+		gh release download --repo "$(SKILLS_REPO)" --pattern central-sync.sh --dir "$$tmp"; \
 	else \
-		curl -fsSL -o .central/central-sync.sh "https://github.com/$(SKILLS_REPO)/releases/latest/download/central-sync.sh"; \
-	fi
-	@chmod +x .central/central-sync.sh
-	@echo "installed .central/central-sync.sh"
+		curl -fsSL -o "$$tmp/central-sync.sh" "https://github.com/$(SKILLS_REPO)/releases/latest/download/central-sync.sh"; \
+	fi; \
+	if [ -w "$(CENTRAL_SYNC_BIN)" ]; then SUDO=; else SUDO=sudo; fi; \
+	$$SUDO install -m 755 "$$tmp/central-sync.sh" "$(CENTRAL_SYNC_BIN)/central-sync.sh"; \
+	echo "installed $(CENTRAL_SYNC_BIN)/central-sync.sh"
 
 gh-install:
 	@if ! command -v gh >/dev/null 2>&1; then \
@@ -65,7 +106,7 @@ _release:
 	fi; \
 	if [ -n "$(RELEASE_DOCKER)" ]; then \
 		for t in docker-build docker-push $(if $(DOCKER_EXTRA_TAG),docker-tag); do \
-			$(_SUBMAKE) --no-print-directory -n $$t VERSION=v0.0.0 NEWTAG=$(DOCKER_EXTRA_TAG) _RELEASE_MODE=1 >/dev/null 2>&1 || \
+			$(call defines,$$t) || \
 				{ echo "Error: docker-release needs a $$t target in this Makefile"; exit 1; }; \
 		done; \
 	fi; \
@@ -117,3 +158,166 @@ _release:
 		echo "==> Docker images pushed for $$NEW_TAG$(if $(DOCKER_EXTRA_TAG), (:$(DOCKER_EXTRA_TAG)))"; \
 		echo ""; \
 	fi
+
+# Promote a released image to :$(PROD_TAG) without rebuilding. TAG=vX.Y.Z picks the version, default newest.
+# The project defines docker-pull, docker-tag and docker-push; each gets _RELEASE_MODE=1.
+# Each target runs _promote in its own sub-make; a shared prerequisite runs once per invocation.
+release-prod: ## Promote a release tag to $(PROD_TAG) (TAG=vX.Y.Z, default newest)
+	@$(_SUBMAKE) --no-print-directory _promote PROMOTE_TO=$(PROD_TAG)
+
+release-demo: ## Promote a release tag to $(DEMO_TAG) (TAG=vX.Y.Z, default newest)
+	@$(_SUBMAKE) --no-print-directory _promote PROMOTE_TO=$(DEMO_TAG)
+
+_promote:
+	@set -e; \
+	for t in docker-pull docker-tag docker-push; do \
+		$(call defines,$$t) || \
+			{ echo "Error: promotion needs a $$t target in this Makefile"; exit 1; }; \
+	done; \
+	if [ -n "$(TAG)" ]; then \
+		SRC_TAG=$$(echo "$(TAG)" | sed 's#^refs/tags/##'); \
+	else \
+		SRC_TAG=$$(git tag -l "v*" --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | head -n1 || true); \
+		[ -n "$$SRC_TAG" ] || { echo "Error: no version tags found. Run 'make release' first."; exit 1; }; \
+	fi; \
+	echo "$$SRC_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$$' || \
+		{ echo "Error: TAG must match vX.Y.Z (got: $$SRC_TAG)"; exit 1; }; \
+	echo ""; \
+	echo "Promoting $$SRC_TAG -> $(PROMOTE_TO)"; \
+	echo ""; \
+	$(_SUBMAKE) docker-pull VERSION=$$SRC_TAG _RELEASE_MODE=1; \
+	$(_SUBMAKE) docker-tag VERSION=$$SRC_TAG NEWTAG=$(PROMOTE_TO) _RELEASE_MODE=1; \
+	$(_SUBMAKE) docker-push VERSION=$(PROMOTE_TO) _RELEASE_MODE=1; \
+	echo ""; \
+	echo "==> Promotion complete for $$SRC_TAG (:$(PROMOTE_TO))"; \
+	echo ""
+
+# Tooling. formatting, lint, security, vulncheck, update and tools-install run the matching
+# <env>-<action> target for every environment in ENVS (see the top of this file).
+formatting: ; $(no-env)
+lint: ; $(no-env)
+security: ; $(no-env)
+vulncheck: ; $(no-env)
+
+formatting: $(addsuffix -formatting,$(ENVS))
+lint: $(addsuffix -lint,$(ENVS))
+security: $(addsuffix -security,$(ENVS))
+vulncheck: $(addsuffix -vulncheck,$(ENVS))
+
+# update and tools-install are ordered recipes, not prerequisites, so make -j cannot reorder them.
+# pinact is checked first, so a missing tool changes nothing.
+update:
+	$(no-env)
+	@set -e; \
+	$(_SUBMAKE) --no-print-directory _pinact-check; \
+	for e in $(ENVS); do $(_SUBMAKE) --no-print-directory $$e-update; done; \
+	$(_SUBMAKE) --no-print-directory update-actions
+
+tools-install:
+	$(no-env)
+	@set -e; \
+	for e in $(ENVS); do $(_SUBMAKE) --no-print-directory $$e-tools-install; done; \
+	$(if $(wildcard .github/workflows),$(_SUBMAKE) --no-print-directory pinact-install)
+
+# Names kept from the Go-only version. Explicit recipes, so a project's own gosec or staticcheck
+# is replaced (with make's overriding-recipe warning) instead of running after the shared one.
+gosec:
+	@$(_SUBMAKE) --no-print-directory go-security
+staticcheck:
+	@$(_SUBMAKE) --no-print-directory go-lint
+
+# Listed first in update, so a missing pinact stops it before any dependency changes.
+_pinact-check:
+	@if [ -d .github/workflows ]; then \
+		command -v pinact >/dev/null 2>&1 || { echo "Error: pinact is not installed. Run 'make tools-install'."; exit 1; }; \
+	fi
+
+# pinact pins the workflows, whatever the language. Skipped when there are none.
+update-actions:
+	@if [ -d .github/workflows ]; then echo "pinact run --update"; pinact run --update; fi
+
+# pinact is a Go binary, so a repo without Go needs go on the machine or a release binary.
+pinact-install: ## Install pinact when the repo has workflows
+	@if command -v pinact >/dev/null 2>&1; then echo "pinact already installed"; \
+	elif command -v go >/dev/null 2>&1; then echo "go install pinact"; go install github.com/suzuki-shunsuke/pinact/v3/cmd/pinact@$(PINACT_VERSION); \
+	else echo "Error: pinact is not installed and go is missing. Install a pinact release binary."; exit 1; fi
+
+# Go
+go-security: ## Run gosec (GOSEC_EXCLUDE_DIRS skips directories)
+	$(call need,gosec,go-tools-install)
+	gosec -color -tests $(addprefix -exclude-dir=,$(GOSEC_EXCLUDE_DIRS)) ./...
+
+go-lint: ## Run staticcheck
+	$(call need,staticcheck,go-tools-install)
+	staticcheck ./...
+
+go-vulncheck: ## Run govulncheck on the packages
+	$(call need,govulncheck,go-tools-install)
+	govulncheck -scan package ./...
+
+go-formatting: ## Format Go code with gofumpt
+	$(call need,gofumpt,go-tools-install)
+	gofumpt -l -w .
+
+go-update: ## Update Go modules
+	$(call need-go)
+	GOFLAGS="" go get -u ./...
+	GOFLAGS="" go mod tidy
+	@if [ -d vendor ]; then echo "go mod vendor"; go mod vendor; fi
+
+go-tools-install: ## Install gosec, govulncheck, staticcheck, gofumpt and pinact
+	$(call need-go)
+	go install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION)
+	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+	go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+	go install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
+	go install github.com/suzuki-shunsuke/pinact/v3/cmd/pinact@$(PINACT_VERSION)
+
+# Python. ruff formats and lints, bandit scans the code, pip-audit checks dependencies.
+python-formatting: ## Format Python code with ruff
+	$(call need,ruff,python-tools-install)
+	ruff format $(PYTHON_DIRS)
+
+python-lint: ## Lint Python code with ruff
+	$(call need,ruff,python-tools-install)
+	ruff check $(PYTHON_DIRS)
+
+python-security: ## Run bandit on the Python code
+	$(call need,bandit,python-tools-install)
+	bandit -q -r $(PYTHON_DIRS)
+
+# pip-audit is installed by pipx, so it never sees the project's environment. Audit an explicit
+# source and fail when there is none, so a clean exit always means something was checked.
+python-vulncheck: ## Audit Python dependencies (uv.lock, requirements*.txt or PYTHON_VENV)
+	$(call need,pip-audit,python-tools-install)
+	@set -e; \
+	if [ -f uv.lock ]; then \
+		command -v uv >/dev/null 2>&1 || { echo "Error: uv is not installed."; exit 1; }; \
+		tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
+		uv export --no-hashes --no-emit-project --format requirements-txt > "$$tmp"; \
+		echo "pip-audit --no-deps -r <uv.lock export>"; pip-audit --no-deps -r "$$tmp"; \
+	elif ls requirements*.txt >/dev/null 2>&1; then \
+		for f in requirements*.txt; do echo "pip-audit -r $$f"; pip-audit -r "$$f" || exit 1; done; \
+	elif [ -n "$(PYTHON_VENV)" ]; then \
+		p=$$(ls -d $(PYTHON_VENV)/lib/python*/site-packages 2>/dev/null | head -n1); \
+		[ -n "$$p" ] || { echo "Error: no site-packages under $(PYTHON_VENV)"; exit 1; }; \
+		echo "pip-audit --path $$p"; pip-audit --path "$$p"; \
+	else \
+		echo "Error: nothing to audit: no uv.lock, no requirements*.txt and PYTHON_VENV is not set."; exit 1; \
+	fi
+
+# Uses uv when the repo has a uv.lock, otherwise pip-compile for pinned requirements files.
+python-update: ## Update Python dependencies
+	@if [ -f uv.lock ]; then \
+		command -v uv >/dev/null 2>&1 || { echo "Error: uv is not installed."; exit 1; }; \
+		echo "uv lock --upgrade"; uv lock --upgrade; \
+	elif ls requirements*.in >/dev/null 2>&1; then \
+		command -v pip-compile >/dev/null 2>&1 || { echo "Error: pip-compile is not installed. pip install pip-tools."; exit 1; }; \
+		for f in requirements*.in; do echo "pip-compile --upgrade $$f"; pip-compile --upgrade "$$f" || exit 1; done; \
+	else \
+		echo "Error: nothing to update: no uv.lock and no requirements*.in. Update your dependencies by hand."; exit 1; \
+	fi
+
+python-tools-install: ## Install the tools in PYTHON_TOOLS
+	@command -v pipx >/dev/null 2>&1 || { echo "Error: pipx is not installed."; exit 1; }
+	@for t in $(PYTHON_TOOLS); do echo "pipx install $$t"; pipx install --force "$$t" || exit 1; done
