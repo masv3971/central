@@ -59,6 +59,8 @@ _SUBMAKE := $(MAKE)
 # The docker preflights read make's database with -qp, so no recipe runs. make -n would still
 # run recipes that start with + or contain $(MAKE).
 
+_CENTRAL_MK := $(lastword $(MAKEFILE_LIST))
+
 # Empty only while no target is defined above the include line, so a project's own default goal wins.
 ifeq ($(.DEFAULT_GOAL),)
 .DEFAULT_GOAL := central-help
@@ -70,9 +72,9 @@ endif
 	python-formatting python-lint python-security python-vulncheck python-test python-update python-tools-install \
 	_pinact-check update-actions pinact-install
 
-# Opt-in blocks that are off add their targets to _HELP_HIDE, so help lists only what exists.
+# Opt-in blocks that are off add their targets to _HELP_HIDE. Only descriptions from this file are hidden, so a project's own targets of the same name stay listed.
 central-help: ## List the available targets
-	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F ':.*## ' -v hide="$(_HELP_HIDE)" 'BEGIN { n = split(hide, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } !skip[$$1] { printf "%-20s %s\n", $$1, $$2 }'
+	@awk -F ':.*## ' -v hide="$(_HELP_HIDE)" -v central="$(_CENTRAL_MK)" 'BEGIN { n = split(hide, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } /^[a-zA-Z0-9_-]+:.*## / { if (FILENAME == central && skip[$$1]) next; printf "%-20s %s\n", $$1, $$2 }' $(MAKEFILE_LIST) | sort
 
 # Installs the latest central-sync.sh release asset into $(CENTRAL_SYNC_BIN), with sudo if needed.
 central-sync-install:
