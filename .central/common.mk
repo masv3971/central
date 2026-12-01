@@ -72,7 +72,7 @@ endif
 
 # Lists only targets make has defined, so opt-in targets that are off stay hidden.
 central-help: ## List the available targets
-	@defined=$$($(_SUBMAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) -qp __central_inert__ 2>/dev/null | awk 'prev != "# Not a target:" && /^[a-zA-Z0-9_-]+:/ { sub(/:.*/, ""); print } { prev = $$0 }'); \
+	@defined=$$($(_SUBMAKE) --no-print-directory $(foreach f,$(MAKEFILE_LIST),-f $(f)) -qp __central_inert__ 2>/dev/null | awk 'prev != "# Not a target:" && /^[a-zA-Z0-9_-]+:/ { sub(/:.*/, ""); print } { prev = $$0 }'); \
 	grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F ':.*## ' -v defined="$$defined" 'BEGIN { n = split(defined, a, "\n"); for (i = 1; i <= n; i++) ok[a[i]] = 1 } ok[$$1] { printf "%-20s %s\n", $$1, $$2 }'
 
 # Installs the latest central-sync.sh release asset into $(CENTRAL_SYNC_BIN), with sudo if needed.
