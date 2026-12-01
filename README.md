@@ -55,7 +55,7 @@ central-sync.sh
 
 Don't edit `.central/` or `.github/skills/` in your repo. The next sync overwrites them.
 
-Plain `make` lists the shared targets and changes nothing. A target defined above the include line, or `.DEFAULT_GOAL = <target>` above it, replaces that default.
+Plain `make` runs `central-help`, which lists the available shared targets and changes nothing. A target defined above the include line, or `.DEFAULT_GOAL = <target>` above it, replaces that default.
 
 **4. Commit and push it.**
 
