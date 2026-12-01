@@ -59,11 +59,19 @@ _SUBMAKE := $(MAKE)
 # The docker preflights read make's database with -qp, so no recipe runs. make -n would still
 # run recipes that start with + or contain $(MAKE).
 
-.PHONY: release docker-release _release release-prod release-demo _promote get_release-tag gh-install gh-auth central-sync-install \
+# Empty only while no target is defined above the include line, so a project's own default goal wins.
+ifeq ($(.DEFAULT_GOAL),)
+.DEFAULT_GOAL := help
+endif
+
+.PHONY: help release docker-release _release release-prod release-demo _promote get_release-tag gh-install gh-auth central-sync-install \
 	formatting lint security vulncheck test update tools-install \
 	gosec staticcheck deadcode go-formatting go-lint go-security go-vulncheck go-deadcode go-test go-update go-tools-install \
 	python-formatting python-lint python-security python-vulncheck python-test python-update python-tools-install \
 	_pinact-check update-actions pinact-install
+
+help: ## List the targets that have a ## description
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F ':.*## ' '{ printf "%-20s %s\n", $$1, $$2 }'
 
 # Installs the latest central-sync.sh release asset into $(CENTRAL_SYNC_BIN), with sudo if needed.
 central-sync-install:
