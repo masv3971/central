@@ -135,7 +135,7 @@ Nothing is rebuilt. It uses `docker-pull`, `docker-tag` and `docker-push`: the s
 
 ### Docker variables
 
-Set these above the include line, or pass them to `make`. The shared targets exist only when `IMAGE` is set.
+Set these above the include line, or pass them to `make`. The shared docker targets exist only when `IMAGE` is set.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -144,13 +144,24 @@ Set these above the include line, or pass them to `make`. The shared targets exi
 | `DOCKERFILE` | `Dockerfile` | Passed to `docker build --file`. |
 | `DOCKER_CONTEXT` | `.` | Build context. |
 | `DOCKER_BUILD_ARGS` | empty | Extra arguments for `docker build`, for example `--build-arg X=y`. |
+| `RESERVED_TAGS` | `latest testing demo dev` | Space-separated tags only the release targets may use, besides `vX.Y.Z`. Set it empty to turn `_check-reserved-tag` off. |
 
-`docker-tag` needs `NEWTAG=`. `docker-push` refuses `VERSION=latest` unless `FORCE=true` is set; `release-prod` is not affected. To build and push a test image by hand:
+`docker-tag` needs `NEWTAG=`. `docker-push` refuses `VERSION=latest` unless `FORCE=true` is set; `release-prod` is not affected. While `RESERVED_TAGS` is set, the guard below blocks `latest` first, so `FORCE=true` does not help. To build and push a test image by hand, use a tag that is not reserved, such as `my-test` or `local`:
 
 ```bash
 make docker-build VERSION=my-test
 make docker-push VERSION=my-test
 ```
+
+#### Reserved tags
+
+`_check-reserved-tag` fails when `VERSION` or `NEWTAG` is in `RESERVED_TAGS` or looks like `vX.Y.Z`, unless `_RELEASE_MODE=1`. The release and promote targets set it, so only they can write these tags. When `IMAGE` is set, `docker-build`, `docker-push`, `docker-tag` and `docker-pull` depend on it. A repo with its own docker targets adds `_check-reserved-tag` as a prerequisite:
+
+```make
+docker-push: _check-reserved-tag
+```
+
+The target exists in every repo, whether or not `IMAGE` is set. A repo that already defines `_check-reserved-tag` deletes its copy, or sets `RESERVED_TAGS =` above the include line to switch the shared one off.
 
 ### Compose targets
 
