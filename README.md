@@ -86,6 +86,8 @@ The image gets the new version tag and `:dev`. Use `DOCKER_EXTRA_TAG=` to skip `
 
 Setting `IMAGE` turns on the shared `docker-build`, `docker-push`, `docker-tag` and `docker-pull` targets. If your `Makefile` already defines any of them, delete them: a shared target replaces a project target of the same name, with an overriding-recipe warning. A repo with several images or a custom build leaves `IMAGE` unset and writes its own four targets, with no warning.
 
+**7. Does the repo run its services with Docker Compose?** Set `COMPOSE_FILES` in your `Makefile`, above the include line, and delete your own `start`, `stop` and `restart`. See [Compose targets](#compose-targets).
+
 **Later: update.** Refresh the installed script, then sync again to pick up new skills and fixes.
 
 ```bash
@@ -146,6 +148,23 @@ Set these above the include line, or pass them to `make`. The shared targets exi
 make docker-build VERSION=my-test
 make docker-push VERSION=my-test
 ```
+
+### Compose targets
+
+```make
+COMPOSE_FILES = docker-compose.yaml docker-compose.postgres.yaml
+-include .central/common.mk
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COMPOSE_FILES` | empty | Space-separated compose files. Each becomes a `-f` argument. Setting it turns on `start`, `stop` and `restart`. |
+
+- `start`: `docker compose -f <files> up -d --remove-orphans`. It does not rebuild images.
+- `stop`: `docker compose -f <files> rm -s -f`. It stops and removes the containers and keeps the volumes.
+- `restart`: runs `stop`, then `start`, in that order even with `make -j`.
+
+Each target fails with a hint when `docker` is missing, and with an error when a file in `COMPOSE_FILES` does not exist. A shared target replaces a project target of the same name, with an overriding-recipe warning, so delete your own three. A repo that leaves `COMPOSE_FILES` unset keeps its own, with no warning. A prerequisite-only line such as `start: pki` in your `Makefile` still works, as long as you give `start` no recipe.
 
 ### Go and Python tooling
 

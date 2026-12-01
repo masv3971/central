@@ -13,6 +13,8 @@ DOCKERFILE ?= Dockerfile
 DOCKER_CONTEXT ?= .
 # Extra arguments for docker build, for example --build-arg X=y.
 DOCKER_BUILD_ARGS ?=
+# Space-separated compose files. Setting it above the include line turns on the shared start, stop and restart targets.
+COMPOSE_FILES ?=
 # Environments the tooling targets cover. Detected from the repo; to choose, set
 # ENVS = go python in your Makefile above the include line, or pass ENVS= to make.
 SUPPORTED_ENVS := go python
@@ -202,11 +204,12 @@ _promote:
 	echo "==> Promotion complete for $$SRC_TAG (:$(PROMOTE_TO))"; \
 	echo ""
 
+need-docker = @command -v docker >/dev/null 2>&1 || { echo "Error: docker is not installed. See https://docs.docker.com/engine/install/."; exit 1; }
+
 # Opt-in: nothing below exists unless the repo sets IMAGE above the include line.
 ifneq ($(strip $(IMAGE)),)
 # Defaulted here, not above, so a repo without IMAGE keeps its own VERSION check.
 VERSION ?= local
-need-docker = @command -v docker >/dev/null 2>&1 || { echo "Error: docker is not installed. See https://docs.docker.com/engine/install/."; exit 1; }
 
 .PHONY: docker-build docker-push docker-tag docker-pull
 
@@ -229,6 +232,28 @@ docker-tag: ## Tag $(IMAGE):$(VERSION) as $(IMAGE):$(NEWTAG) (NEWTAG=...)
 docker-pull: ## Pull $(IMAGE):$(VERSION)
 	$(need-docker)
 	docker pull "$(IMAGE):$(VERSION)"
+endif
+
+# Opt-in: nothing below exists unless the repo sets COMPOSE_FILES above the include line.
+ifneq ($(strip $(COMPOSE_FILES)),)
+need-compose = $(need-docker); for f in $(COMPOSE_FILES); do [ -f "$$f" ] || { echo "Error: compose file $$f does not exist."; exit 1; }; done
+compose = docker compose $(addprefix -f ,$(COMPOSE_FILES))
+
+.PHONY: start stop restart
+
+start: ## Start the compose services (COMPOSE_FILES)
+	$(need-compose)
+	$(compose) up -d --remove-orphans
+
+# Removes the containers and keeps the volumes.
+stop: ## Stop and remove the compose containers
+	$(need-compose)
+	$(compose) rm -s -f
+
+# Two recipe lines, not prerequisites, so make -j cannot run start before stop.
+restart: ## Run stop, then start
+	+@$(_SUBMAKE) --no-print-directory stop
+	+@$(_SUBMAKE) --no-print-directory start
 endif
 
 # Tooling. formatting, lint, security, vulncheck, update and tools-install run the matching
