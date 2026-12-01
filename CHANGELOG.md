@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.0.12 - 2026-12-01
+
+Participants: Magnus Svensson (masv3971)
+
+Pull requests: 3
+
+- #28: Masv/25 promote hint docker release
+- #27: chore: start work on https-only curl in central-sync
+- #26: Masv/23 reserved tag guard
+
+Closed issues: 3
+
+- #23: Add shared _check-reserved-tag guard for reserved Docker tags
+- #24: central-sync.sh: enforce HTTPS on curl redirects and use [[ tests
+- #25: common.mk: _promote hint should say make docker-release
+
 ## v0.0.11 - 2026-12-01
 
 Participants: Magnus Svensson (masv3971)
