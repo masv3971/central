@@ -253,10 +253,10 @@ docker-build: _check-reserved-tag ## Build $(IMAGE):$(VERSION)
 	$(need-docker)
 	docker build --tag "$(IMAGE):$(VERSION)" --file "$(DOCKERFILE)" $(DOCKER_BUILD_ARGS) "$(DOCKER_CONTEXT)"
 
-docker-push: _check-reserved-tag ## Push $(IMAGE):$(VERSION); :latest needs FORCE=true
+docker-push: _check-reserved-tag ## Push $(IMAGE):$(VERSION); :latest only through release-prod
 	$(need-docker)
-	@if [ "$(VERSION)" = "latest" ] && [ "$(FORCE)" != "true" ] && [ -z "$(_RELEASE_MODE)" ]; then \
-		echo "Error: refusing to push $(IMAGE):$(VERSION). Set VERSION=vX.Y.Z or pass FORCE=true to override."; exit 1; \
+	@if [ "$(VERSION)" = "latest" ] && [ -z "$(_RELEASE_MODE)" ]; then \
+		echo "Error: refusing to push $(IMAGE):$(VERSION). Use 'make release-prod' to publish it."; exit 1; \
 	fi
 	docker push "$(IMAGE):$(VERSION)"
 
