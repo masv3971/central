@@ -7,6 +7,12 @@ DOCKER_EXTRA_TAG ?= dev
 # Image tags release-prod and release-demo promote a released vX.Y.Z to.
 PROD_TAG ?= latest
 DEMO_TAG ?= demo
+# Full image name without tag. Setting it above the include line turns on the shared docker-* targets.
+IMAGE ?=
+DOCKERFILE ?= Dockerfile
+DOCKER_CONTEXT ?= .
+# Extra arguments for docker build, for example --build-arg X=y.
+DOCKER_BUILD_ARGS ?=
 # Environments the tooling targets cover. Detected from the repo; to choose, set
 # ENVS = go python in your Makefile above the include line, or pass ENVS= to make.
 SUPPORTED_ENVS := go python
@@ -195,6 +201,35 @@ _promote:
 	echo ""; \
 	echo "==> Promotion complete for $$SRC_TAG (:$(PROMOTE_TO))"; \
 	echo ""
+
+# Opt-in: nothing below exists unless the repo sets IMAGE above the include line.
+ifneq ($(strip $(IMAGE)),)
+# Defaulted here, not above, so a repo without IMAGE keeps its own VERSION check.
+VERSION ?= local
+need-docker = @command -v docker >/dev/null 2>&1 || { echo "Error: docker is not installed. See https://docs.docker.com/engine/install/."; exit 1; }
+
+.PHONY: docker-build docker-push docker-tag docker-pull
+
+docker-build: ## Build $(IMAGE):$(VERSION)
+	$(need-docker)
+	docker build --tag "$(IMAGE):$(VERSION)" --file "$(DOCKERFILE)" $(DOCKER_BUILD_ARGS) "$(DOCKER_CONTEXT)"
+
+docker-push: ## Push $(IMAGE):$(VERSION); :latest needs FORCE=true
+	$(need-docker)
+	@if [ "$(VERSION)" = "latest" ] && [ "$(FORCE)" != "true" ] && [ -z "$(_RELEASE_MODE)" ]; then \
+		echo "Error: refusing to push $(IMAGE):$(VERSION). Set VERSION=vX.Y.Z or pass FORCE=true to override."; exit 1; \
+	fi
+	docker push "$(IMAGE):$(VERSION)"
+
+docker-tag: ## Tag $(IMAGE):$(VERSION) as $(IMAGE):$(NEWTAG) (NEWTAG=...)
+	$(need-docker)
+	@[ -n "$(NEWTAG)" ] || { echo "Error: NEWTAG is required, for example make docker-tag VERSION=v1.2.3 NEWTAG=dev"; exit 1; }
+	docker tag "$(IMAGE):$(VERSION)" "$(IMAGE):$(NEWTAG)"
+
+docker-pull: ## Pull $(IMAGE):$(VERSION)
+	$(need-docker)
+	docker pull "$(IMAGE):$(VERSION)"
+endif
 
 # Tooling. formatting, lint, security, vulncheck, update and tools-install run the matching
 # <env>-<action> target for every environment in ENVS (see the top of this file).
