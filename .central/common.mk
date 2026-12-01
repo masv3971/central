@@ -32,8 +32,11 @@ GOVULNCHECK_VERSION ?= latest
 STATICCHECK_VERSION ?= latest
 GOFUMPT_VERSION ?= latest
 PINACT_VERSION ?= latest
+DEADCODE_VERSION ?= latest
 # Space-separated directories gosec skips, for example internal/gen.
 GOSEC_EXCLUDE_DIRS ?=
+# Flags for deadcode. -test makes test functions entry points.
+DEADCODE_FLAGS ?= -test
 # Extra flags for go test, for example -v -cover.
 GO_TEST_FLAGS ?=
 # Shared targets this repo does not want. Only test honors it: CENTRAL_SKIP = test, above the include line.
@@ -56,7 +59,7 @@ _SUBMAKE := $(MAKE)
 
 .PHONY: release docker-release _release release-prod release-demo _promote get_release-tag gh-install gh-auth central-sync-install \
 	formatting lint security vulncheck test update tools-install \
-	gosec staticcheck go-formatting go-lint go-security go-vulncheck go-test go-update go-tools-install \
+	gosec staticcheck deadcode go-formatting go-lint go-security go-vulncheck go-deadcode go-test go-update go-tools-install \
 	python-formatting python-lint python-security python-vulncheck python-test python-update python-tools-install \
 	_pinact-check update-actions pinact-install
 
@@ -289,12 +292,14 @@ tools-install:
 	for e in $(ENVS); do $(_SUBMAKE) --no-print-directory $$e-tools-install; done; \
 	$(if $(wildcard .github/workflows),$(_SUBMAKE) --no-print-directory pinact-install)
 
-# Names kept from the Go-only version. Explicit recipes, so a project's own gosec or staticcheck
-# is replaced (with make's overriding-recipe warning) instead of running after the shared one.
+# Names kept from the Go-only version. Explicit recipes, so a project's own gosec, staticcheck or
+# deadcode is replaced (with make's overriding-recipe warning) instead of running after the shared one.
 gosec:
 	@$(_SUBMAKE) --no-print-directory go-security
 staticcheck:
 	@$(_SUBMAKE) --no-print-directory go-lint
+deadcode:
+	@$(_SUBMAKE) --no-print-directory go-deadcode
 
 # Listed first in update, so a missing pinact stops it before any dependency changes.
 _pinact-check:
@@ -325,6 +330,10 @@ go-vulncheck: ## Run govulncheck on the packages
 	$(call need,govulncheck,go-tools-install)
 	govulncheck -scan package ./...
 
+go-deadcode: ## Report unreachable functions (DEADCODE_FLAGS adds flags)
+	$(call need,deadcode,go-tools-install)
+	deadcode $(DEADCODE_FLAGS) ./...
+
 go-formatting: ## Format Go code with gofumpt
 	$(call need,gofumpt,go-tools-install)
 	gofumpt -l -w .
@@ -339,11 +348,12 @@ go-update: ## Update Go modules
 	GOFLAGS="" go mod tidy
 	@if [ -d vendor ]; then echo "go mod vendor"; go mod vendor; fi
 
-go-tools-install: ## Install gosec, govulncheck, staticcheck, gofumpt and pinact
+go-tools-install: ## Install gosec, govulncheck, staticcheck, deadcode, gofumpt and pinact
 	$(call need-go)
 	go install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION)
 	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+	go install golang.org/x/tools/cmd/deadcode@$(DEADCODE_VERSION)
 	go install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
 	go install github.com/suzuki-shunsuke/pinact/v3/cmd/pinact@$(PINACT_VERSION)
 

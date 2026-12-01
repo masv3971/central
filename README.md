@@ -174,6 +174,7 @@ make formatting      # gofumpt / ruff format
 make lint            # staticcheck / ruff check
 make security        # gosec / bandit
 make vulncheck       # govulncheck / pip-audit
+make deadcode        # deadcode (Go only, not part of make lint)
 make test            # go test ./... / pytest
 make update          # go get -u + go mod tidy / uv lock --upgrade or pip-compile, then pinact
 ```
@@ -189,17 +190,18 @@ include .central/common.mk
 make lint ENVS=go
 ```
 
-Only `go` and `python` are supported. Any other entry is an error, and so is running a target when nothing is detected. You can also run one environment directly, for example `make python-lint` or `make go-security`. `gosec` and `staticcheck` still work and map to `go-security` and `go-lint`.
+Only `go` and `python` are supported. Any other entry is an error, and so is running a target when nothing is detected. You can also run one environment directly, for example `make python-lint` or `make go-security`. `gosec` and `staticcheck` still work and map to `go-security` and `go-lint`. `deadcode` maps to `go-deadcode` the same way. It is not part of `make lint`. To include it, write `lint: deadcode` in your `Makefile` above the include line.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `GOSEC_EXCLUDE_DIRS` | empty | directories `gosec` skips, space-separated |
 | `GO_TEST_FLAGS` | empty | extra flags for `go test`, for example `-v -cover` |
+| `DEADCODE_FLAGS` | `-test` | flags for `deadcode`. `-test` makes test functions entry points |
 | `CENTRAL_SKIP` | empty | shared targets you do not want, space-separated. Only `test` is honored |
 | `PYTHON_DIRS` | `.` | directories `ruff`, `bandit` and `pytest` check |
 | `PYTHON_TOOLS` | `ruff bandit pip-audit pytest` | what `python-tools-install` installs with `pipx` |
 | `PYTHON_VENV` | empty | virtualenv `pip-audit` checks when there is no `uv.lock` or `requirements*.txt`, for example `.venv` |
-| `GOSEC_VERSION`, `GOVULNCHECK_VERSION`, `STATICCHECK_VERSION`, `GOFUMPT_VERSION`, `PINACT_VERSION` | `latest` | pin a Go tool |
+| `GOSEC_VERSION`, `GOVULNCHECK_VERSION`, `STATICCHECK_VERSION`, `DEADCODE_VERSION`, `GOFUMPT_VERSION`, `PINACT_VERSION` | `latest` | pin a Go tool |
 
 A missing tool fails with the command that installs it. `update` also runs `pinact run --update` when `.github/workflows` exists, and it checks that `pinact` is installed first, so a missing tool changes nothing. Go repos run `go mod vendor` only when `vendor/` exists. Python repos use `uv lock --upgrade` when there is a `uv.lock`, otherwise `pip-compile --upgrade` on each `requirements*.in`, and stop with a message if they have neither. `pip-audit` runs in its own pipx environment, so it audits an explicit source: an export of `uv.lock`, else each `requirements*.txt`, else the virtualenv in `PYTHON_VENV`. With none of these it fails instead of reporting a clean audit. Defining one of these targets in your own `Makefile` overrides the shared one with a warning. To keep your own `test` without the warning, set `CENTRAL_SKIP = test`; `go-test` and `python-test` stay available. Variables go above the include line, and the include stays last. `pytest` is installed by `pipx`, so it runs in its own environment and may not see your project's dependencies.
 
