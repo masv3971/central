@@ -70,10 +70,9 @@ endif
 	python-formatting python-lint python-security python-vulncheck python-test python-update python-tools-install \
 	_pinact-check update-actions pinact-install
 
-# Lists only targets make has defined, so opt-in targets that are off stay hidden.
+# Opt-in blocks that are off add their targets to _HELP_HIDE, so help lists only what exists.
 central-help: ## List the available targets
-	@defined=$$($(_SUBMAKE) --no-print-directory $(foreach f,$(MAKEFILE_LIST),-f $(f)) -qp __central_inert__ 2>/dev/null | awk 'prev != "# Not a target:" && /^[a-zA-Z0-9_-]+:/ { sub(/:.*/, ""); print } { prev = $$0 }'); \
-	grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F ':.*## ' -v defined="$$defined" 'BEGIN { n = split(defined, a, "\n"); for (i = 1; i <= n; i++) ok[a[i]] = 1 } ok[$$1] { printf "%-20s %s\n", $$1, $$2 }'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F ':.*## ' -v hide="$(_HELP_HIDE)" 'BEGIN { n = split(hide, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } !skip[$$1] { printf "%-20s %s\n", $$1, $$2 }'
 
 # Installs the latest central-sync.sh release asset into $(CENTRAL_SYNC_BIN), with sudo if needed.
 central-sync-install:
@@ -267,6 +266,8 @@ docker-tag: _check-reserved-tag ## Tag $(IMAGE):$(VERSION) as $(IMAGE):$(NEWTAG)
 docker-pull: _check-reserved-tag ## Pull $(IMAGE):$(VERSION)
 	$(need-docker)
 	docker pull "$(IMAGE):$(VERSION)"
+else
+_HELP_HIDE += docker-build docker-push docker-tag docker-pull
 endif
 
 # Opt-in: nothing below exists unless the repo sets COMPOSE_FILES above the include line.
@@ -289,6 +290,8 @@ stop: ## Stop and remove the compose containers
 restart: ## Run stop, then start
 	+@$(_SUBMAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) stop
 	+@$(_SUBMAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) start
+else
+_HELP_HIDE += start stop restart
 endif
 
 # Tooling. formatting, lint, security, vulncheck, update and tools-install run the matching
