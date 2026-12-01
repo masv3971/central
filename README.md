@@ -148,7 +148,7 @@ Set these above the include line, or pass them to `make`. The shared docker targ
 | `DOCKER_BUILD_ARGS` | empty | Extra arguments for `docker build`, for example `--build-arg X=y`. |
 | `RESERVED_TAGS` | `latest testing demo dev` | Space-separated tags only the release targets may use, besides `vX.Y.Z`. Set it empty to turn the guard off. |
 
-`docker-tag` needs `NEWTAG=`. `docker-push` refuses `VERSION=latest` unless `FORCE=true` is set; `release-prod` is not affected. While `RESERVED_TAGS` is set, the guard below blocks `latest` first, so `FORCE=true` does not help. To build and push a test image by hand, use a tag that is not reserved, such as `my-test` or `local`:
+`docker-tag` needs `NEWTAG=`. `docker-push` refuses `VERSION=latest`, and `FORCE=true` does not change that. Only `release-prod` pushes it. The guard below blocks `latest` first while `RESERVED_TAGS` is set; `docker-push` keeps its own check for repos that set `RESERVED_TAGS =`. To build and push a test image by hand, use a tag that is not reserved, such as `my-test` or `local`:
 
 ```bash
 make docker-build VERSION=my-test
