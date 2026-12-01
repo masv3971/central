@@ -252,8 +252,8 @@ stop: ## Stop and remove the compose containers
 
 # Two recipe lines, not prerequisites, so make -j cannot run start before stop.
 restart: ## Run stop, then start
-	+@$(_SUBMAKE) --no-print-directory stop
-	+@$(_SUBMAKE) --no-print-directory start
+	+@$(_SUBMAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) stop
+	+@$(_SUBMAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) start
 endif
 
 # Tooling. formatting, lint, security, vulncheck, update and tools-install run the matching
