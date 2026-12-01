@@ -195,7 +195,7 @@ _promote:
 		SRC_TAG=$$(echo "$(TAG)" | sed 's#^refs/tags/##'); \
 	else \
 		SRC_TAG=$$(git tag -l "v*" --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | head -n1 || true); \
-		[ -n "$$SRC_TAG" ] || { echo "Error: no version tags found. Run 'make release' first."; exit 1; }; \
+		[ -n "$$SRC_TAG" ] || { echo "Error: no version tags found. Run 'make docker-release' first."; exit 1; }; \
 	fi; \
 	echo "$$SRC_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$$' || \
 		{ echo "Error: TAG must match vX.Y.Z (got: $$SRC_TAG)"; exit 1; }; \
