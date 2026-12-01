@@ -13,7 +13,7 @@ DOCKERFILE ?= Dockerfile
 DOCKER_CONTEXT ?= .
 # Extra arguments for docker build, for example --build-arg X=y.
 DOCKER_BUILD_ARGS ?=
-# Space-separated tags only the release targets may use, besides vX.Y.Z. Set it empty above the include line to turn _check-reserved-tag off.
+# Space-separated tags only the release targets may use, besides vX.Y.Z. Set it empty above the include line to turn the guard off.
 RESERVED_TAGS ?= latest testing demo dev
 # Space-separated compose files. Setting it above the include line turns on the shared start, stop and restart targets.
 COMPOSE_FILES ?=
@@ -211,12 +211,12 @@ _promote:
 
 need-docker = @command -v docker >/dev/null 2>&1 || { echo "Error: docker is not installed. See https://docs.docker.com/engine/install/."; exit 1; }
 
-# Opt-out: not defined when the repo sets RESERVED_TAGS empty above the include line.
-ifneq ($(strip $(RESERVED_TAGS)),)
 .PHONY: _check-reserved-tag
 
 # Fails when VERSION or NEWTAG is a reserved tag or vX.Y.Z. The release targets pass _RELEASE_MODE=1.
+# Always declared, so a repo's own target can depend on it; with RESERVED_TAGS empty it does nothing.
 _check-reserved-tag:
+ifneq ($(strip $(RESERVED_TAGS)),)
 ifneq ($(_RELEASE_MODE),1)
 	@for val in "$(VERSION)" "$(NEWTAG)"; do \
 		if echo "$$val" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$$'; then \
@@ -235,28 +235,26 @@ endif
 ifneq ($(strip $(IMAGE)),)
 # Defaulted here, not above, so a repo without IMAGE keeps its own VERSION check.
 VERSION ?= local
-# Empty when RESERVED_TAGS is empty, because _check-reserved-tag is not defined then.
-_RESERVED_GUARD := $(if $(strip $(RESERVED_TAGS)),_check-reserved-tag)
 
 .PHONY: docker-build docker-push docker-tag docker-pull
 
-docker-build: $(_RESERVED_GUARD) ## Build $(IMAGE):$(VERSION)
+docker-build: _check-reserved-tag ## Build $(IMAGE):$(VERSION)
 	$(need-docker)
 	docker build --tag "$(IMAGE):$(VERSION)" --file "$(DOCKERFILE)" $(DOCKER_BUILD_ARGS) "$(DOCKER_CONTEXT)"
 
-docker-push: $(_RESERVED_GUARD) ## Push $(IMAGE):$(VERSION); :latest needs FORCE=true
+docker-push: _check-reserved-tag ## Push $(IMAGE):$(VERSION); :latest needs FORCE=true
 	$(need-docker)
 	@if [ "$(VERSION)" = "latest" ] && [ "$(FORCE)" != "true" ] && [ -z "$(_RELEASE_MODE)" ]; then \
 		echo "Error: refusing to push $(IMAGE):$(VERSION). Set VERSION=vX.Y.Z or pass FORCE=true to override."; exit 1; \
 	fi
 	docker push "$(IMAGE):$(VERSION)"
 
-docker-tag: $(_RESERVED_GUARD) ## Tag $(IMAGE):$(VERSION) as $(IMAGE):$(NEWTAG) (NEWTAG=...)
+docker-tag: _check-reserved-tag ## Tag $(IMAGE):$(VERSION) as $(IMAGE):$(NEWTAG) (NEWTAG=...)
 	$(need-docker)
 	@[ -n "$(NEWTAG)" ] || { echo "Error: NEWTAG is required, for example make docker-tag VERSION=v1.2.3 NEWTAG=dev"; exit 1; }
 	docker tag "$(IMAGE):$(VERSION)" "$(IMAGE):$(NEWTAG)"
 
-docker-pull: $(_RESERVED_GUARD) ## Pull $(IMAGE):$(VERSION)
+docker-pull: _check-reserved-tag ## Pull $(IMAGE):$(VERSION)
 	$(need-docker)
 	docker pull "$(IMAGE):$(VERSION)"
 endif

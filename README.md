@@ -144,7 +144,7 @@ Set these above the include line, or pass them to `make`. The shared docker targ
 | `DOCKERFILE` | `Dockerfile` | Passed to `docker build --file`. |
 | `DOCKER_CONTEXT` | `.` | Build context. |
 | `DOCKER_BUILD_ARGS` | empty | Extra arguments for `docker build`, for example `--build-arg X=y`. |
-| `RESERVED_TAGS` | `latest testing demo dev` | Space-separated tags only the release targets may use, besides `vX.Y.Z`. Set it empty to turn `_check-reserved-tag` off. |
+| `RESERVED_TAGS` | `latest testing demo dev` | Space-separated tags only the release targets may use, besides `vX.Y.Z`. Set it empty to turn the guard off. |
 
 `docker-tag` needs `NEWTAG=`. `docker-push` refuses `VERSION=latest` unless `FORCE=true` is set; `release-prod` is not affected. While `RESERVED_TAGS` is set, the guard below blocks `latest` first, so `FORCE=true` does not help. To build and push a test image by hand, use a tag that is not reserved, such as `my-test` or `local`:
 
@@ -161,7 +161,7 @@ make docker-push VERSION=my-test
 docker-push: _check-reserved-tag
 ```
 
-The target exists in every repo, whether or not `IMAGE` is set. A repo that already defines `_check-reserved-tag` deletes its copy, or sets `RESERVED_TAGS =` above the include line to switch the shared one off.
+The target exists in every repo, whether or not `IMAGE` is set. With `RESERVED_TAGS =` above the include line it stays declared and does nothing, so a prerequisite like the one above keeps working. A repo that defines its own `_check-reserved-tag` recipe sets `RESERVED_TAGS =` and keeps it, or deletes its copy to use the shared one.
 
 ### Compose targets
 
