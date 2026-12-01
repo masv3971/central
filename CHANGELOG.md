@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.0.13 - 2026-12-01
+
+Participants: t, Magnus Svensson (masv3971)
+
+Pull requests: 3
+
+- #34: chore: start work on fetching tags before release
+- #33: chore: start work on strict latest push guard
+- #31: chore: start work on safe default goal
+
+Closed issues: 3
+
+- #29: Plain make runs central-sync-install as the default goal
+- #30: FORCE=true cannot push VERSION=latest: reserved-tag guard runs first
+- #32: `release`: fetch origin tags before selecting the latest version
+
 ## v0.0.12 - 2026-12-01
 
 Participants: Magnus Svensson (masv3971)
