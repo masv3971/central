@@ -138,6 +138,7 @@ _release:
 				{ echo "Error: docker-release needs a $$t target in this Makefile"; exit 1; }; \
 		done; \
 	fi; \
+	git fetch --tags --quiet origin || true; \
 	LATEST=$$(git tag -l "v*" --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | head -n1); \
 	LATEST=$${LATEST:-v0.0.0}; \
 	if [ "$$LATEST" != v0.0.0 ] && [ -z "$$(git ls-remote --tags origin "refs/tags/$$LATEST")" ]; then \
