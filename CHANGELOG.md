@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.0.11 - 2026-12-01
+
+Participants: Magnus Svensson (masv3971)
+
+Pull requests: 5
+
+- #22: chore: start work on skills-only sync option
+- #21: chore: start work on shared deadcode target
+- #20: chore: start work on shared compose targets
+- #19: chore: start work on shared docker targets
+- #18: chore: start work on shared test target
+
+Closed issues: 7
+
+- #9: common.mk: add release-prod and release-demo promotion targets
+- #10: common.mk: add generic Go hygiene targets (gosec, staticcheck, vulncheck, formatting, update)
+- #13: Add shared test target to common.mk
+- #14: Add shared docker-build, docker-push, docker-tag and docker-pull targets
+- #15: Add shared start, stop and restart targets
+- #16: Add shared deadcode target for Go
+- #17: central-sync.sh: add a skills-only option
+
 ## v0.0.10 - 2026-11-30
 
 Participants: Magnus Svensson (masv3971)
