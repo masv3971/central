@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Install skills from a central release bundle into the current repo.
-# Usage: central-sync.sh [-v version] [-d dest] [skill ...]   (default: latest, all skills)
+# Usage: central-sync.sh [-v version] [-d dest] [-S] [skill ...]   (default: latest, all skills; -S: skills only, no .central/ or Makefile change)
 set -euo pipefail
 
 SLUG="${SKILLS_REPO:-masv3971/central}"
 VERSION="latest"
 DEST=".github/skills"
+SKILLS_ONLY=0
 
-while getopts "v:d:" opt; do
+while getopts "v:d:S" opt; do
   case "$opt" in
     v) VERSION="$OPTARG" ;;
     d) DEST="$OPTARG" ;;
+    S) SKILLS_ONLY=1 ;;
     *) exit 2 ;;
   esac
 done
@@ -62,7 +64,7 @@ for skill in "${skills[@]}"; do
   echo "synced $skill"
 done
 
-if [ -d "$tmp/x/central" ]; then
+if [ "$SKILLS_ONLY" -eq 0 ] && [ -d "$tmp/x/central" ]; then
   mkdir -p .central
   cp -r "$tmp/x/central/." .central/
   include_line='-include .central/common.mk'

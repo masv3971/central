@@ -12,11 +12,14 @@ sudo install -m 755 /tmp/central-sync.sh /usr/local/bin/central-sync.sh
 
 central-sync.sh                                         # latest release, all skills
 central-sync.sh -v v1.2.0 sunet-prreview                # pinned version, selected skills
+central-sync.sh -S                                      # skills only: no .central/, Makefile untouched
 ```
 
 Skills are copied to `.github/skills/` (override with `-d`). The installed version is recorded in `.github/skills/.skills-version`. Synced skills are overwritten on every run, so change them here, not in the consuming repo.
 
 Each run also copies [.central](.central) into the repo's `.central/` and appends `-include .central/common.mk` to the repo's `Makefile` if it is missing. Edit the shared files here, not in the consuming repo. Skills stay in `.github/skills/` so agents find them. The include sits at the end of the `Makefile`, so redefining a shared target locally makes the shared recipe win with an "overriding recipe" warning. Use different target names.
+
+Pass `-S` to install skills only. It skips `.central/` and never touches a `Makefile`, so a repo whose targets clash with `common.mk` can still receive skill updates. It works with named skills (`central-sync.sh -S sunet-prreview`). An existing `.central/` is left as is.
 
 Requires `gh` or `curl`. Set `SKILLS_REPO=owner/repo` to use a fork.
 
