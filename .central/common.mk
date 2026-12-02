@@ -37,6 +37,8 @@ PINACT_VERSION ?= latest
 DEADCODE_VERSION ?= latest
 # Space-separated directories gosec skips, for example internal/gen.
 GOSEC_EXCLUDE_DIRS ?=
+# Flags for gosec. -color writes ANSI codes into logs and pipes; set GOSEC_FLAGS = -tests to drop it.
+GOSEC_FLAGS ?= -color -tests
 # Flags for deadcode. -test makes test functions entry points.
 DEADCODE_FLAGS ?= -test
 # Extra flags for go test, for example -v -cover.
@@ -361,9 +363,9 @@ pinact-install: ## Install pinact when the repo has workflows
 	else echo "Error: pinact is not installed and go is missing. Install a pinact release binary."; exit 1; fi
 
 # Go
-go-security: ## Run gosec (GOSEC_EXCLUDE_DIRS skips directories)
+go-security: ## Run gosec (GOSEC_FLAGS adds flags, GOSEC_EXCLUDE_DIRS skips directories)
 	$(call need,gosec,go-tools-install)
-	gosec -color -tests $(addprefix -exclude-dir=,$(GOSEC_EXCLUDE_DIRS)) ./...
+	gosec $(GOSEC_FLAGS) $(addprefix -exclude-dir=,$(GOSEC_EXCLUDE_DIRS)) ./...
 
 go-lint: ## Run staticcheck
 	$(call need,staticcheck,go-tools-install)
