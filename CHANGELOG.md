@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.0.14 - 2026-12-02
+
+Participants: Magnus Svensson (masv3971)
+
+Pull requests: 2
+
+- #38: Masv/36 gosec flags variable
+- #37: chore: start work on shared test-coverage target
+
+Closed issues: 2
+
+- #35: Add shared test-coverage target for Go and Python
+- #36: go-security: make gosec -color optional
+
 ## v0.0.13 - 2026-12-01
 
 Participants: t, Magnus Svensson (masv3971)
