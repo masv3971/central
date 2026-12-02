@@ -192,6 +192,7 @@ make security        # gosec / bandit
 make vulncheck       # govulncheck / pip-audit
 make deadcode        # deadcode (Go only, not part of make lint)
 make test            # go test ./... / pytest
+make test-coverage   # go test -coverprofile / pytest --cov
 make update          # go get -u + go mod tidy / uv lock --upgrade or pip-compile, then pinact
 ```
 
@@ -213,12 +214,12 @@ Only `go` and `python` are supported. Any other entry is an error, and so is run
 | `GOSEC_EXCLUDE_DIRS` | empty | directories `gosec` skips, space-separated |
 | `GO_TEST_FLAGS` | empty | extra flags for `go test`, for example `-v -cover` |
 | `DEADCODE_FLAGS` | `-test` | flags for `deadcode`. `-test` makes test functions entry points |
-| `CENTRAL_SKIP` | empty | shared targets you do not want, space-separated. Only `test` is honored |
-| `PYTHON_DIRS` | `.` | directories `ruff`, `bandit` and `pytest` check |
-| `PYTHON_TOOLS` | `ruff bandit pip-audit pytest` | what `python-tools-install` installs with `pipx` |
+| `CENTRAL_SKIP` | empty | shared targets you do not want, space-separated. Only `test` and `test-coverage` are honored |
+| `PYTHON_DIRS` | `.` | directories `ruff`, `bandit`, `pytest` and `--cov` check |
+| `PYTHON_TOOLS` | `ruff bandit pip-audit pytest pytest-cov` | what `python-tools-install` installs with `pipx`. `pytest-cov` is injected into the `pytest` environment |
 | `PYTHON_VENV` | empty | virtualenv `pip-audit` checks when there is no `uv.lock` or `requirements*.txt`, for example `.venv` |
 | `GOSEC_VERSION`, `GOVULNCHECK_VERSION`, `STATICCHECK_VERSION`, `DEADCODE_VERSION`, `GOFUMPT_VERSION`, `PINACT_VERSION` | `latest` | pin a Go tool |
 
-A missing tool fails with the command that installs it. `update` also runs `pinact run --update` when `.github/workflows` exists, and it checks that `pinact` is installed first, so a missing tool changes nothing. Go repos run `go mod vendor` only when `vendor/` exists. Python repos use `uv lock --upgrade` when there is a `uv.lock`, otherwise `pip-compile --upgrade` on each `requirements*.in`, and stop with a message if they have neither. `pip-audit` runs in its own pipx environment, so it audits an explicit source: an export of `uv.lock`, else each `requirements*.txt`, else the virtualenv in `PYTHON_VENV`. With none of these it fails instead of reporting a clean audit. Defining one of these targets in your own `Makefile` overrides the shared one with a warning. To keep your own `test` without the warning, set `CENTRAL_SKIP = test`; `go-test` and `python-test` stay available. Variables go above the include line, and the include stays last. `pytest` is installed by `pipx`, so it runs in its own environment and may not see your project's dependencies.
+A missing tool fails with the command that installs it. `update` also runs `pinact run --update` when `.github/workflows` exists, and it checks that `pinact` is installed first, so a missing tool changes nothing. Go repos run `go mod vendor` only when `vendor/` exists. Python repos use `uv lock --upgrade` when there is a `uv.lock`, otherwise `pip-compile --upgrade` on each `requirements*.in`, and stop with a message if they have neither. `pip-audit` runs in its own pipx environment, so it audits an explicit source: an export of `uv.lock`, else each `requirements*.txt`, else the virtualenv in `PYTHON_VENV`. With none of these it fails instead of reporting a clean audit. Defining one of these targets in your own `Makefile` overrides the shared one with a warning. To keep your own `test` or `test-coverage` without the warning, set `CENTRAL_SKIP = test test-coverage`; `go-test`, `go-test-coverage`, `python-test` and `python-test-coverage` stay available. `test-coverage` writes `coverage.out` and `coverage.html` for Go and `coverage.xml` for Python; add them to your `.gitignore`. With the default `PYTHON_DIRS = .`, coverage also counts your tests, so set `PYTHON_DIRS` to your source directory. Variables go above the include line, and the include stays last. `pytest` is installed by `pipx`, so it runs in its own environment and may not see your project's dependencies.
 
 Build locally with `scripts/build-bundle.sh <version>` (output in `dist/`).
