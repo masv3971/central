@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.15 - 2026-12-02
+
+Participants: Magnus Svensson (masv3971)
+
+Pull requests: 1
+
+- #40: chore: start work on changelog entries for local merges
+
+Closed issues: 1
+
+- #39: release-changelog.sh: include locally merged branches that have no PR
+
 ## v0.0.14 - 2026-12-02
 
 Participants: Magnus Svensson (masv3971)
