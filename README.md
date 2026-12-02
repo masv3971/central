@@ -212,6 +212,7 @@ Only `go` and `python` are supported. Any other entry is an error, and so is run
 | Variable | Default | Meaning |
 |---|---|---|
 | `GOSEC_EXCLUDE_DIRS` | empty | directories `gosec` skips, space-separated |
+| `GOSEC_FLAGS` | `-color -tests` | flags for `gosec`. `-color` writes ANSI codes into logs and pipes, so set `GOSEC_FLAGS = -tests` there. Keep `-tests` to scan test files |
 | `GO_TEST_FLAGS` | empty | extra flags for `go test`, for example `-v -cover` |
 | `DEADCODE_FLAGS` | `-test` | flags for `deadcode`. `-test` makes test functions entry points |
 | `CENTRAL_SKIP` | empty | shared targets you do not want, space-separated. Only `test` and `test-coverage` are honored |
